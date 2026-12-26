@@ -111,10 +111,6 @@ impl ZeroNode {
 
         self.0[idx] = pid;
     }
-
-    pub(crate) fn set(&mut self, idx: usize, pid: PointId) {
-        self.0[idx] = pid;
-    }
 }
 
 impl Default for ZeroNode {

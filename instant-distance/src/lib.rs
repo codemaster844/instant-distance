@@ -435,7 +435,6 @@ impl<P: Point> Construction<'_, P> {
     /// Creates the new node, initializing its `nearest` array and updates the nearest neighbors
     /// for the new node's neighbors if necessary before appending the new node to the layer.
     fn insert(&self, new: PointId, layer: LayerId, layers: &[Vec<UpperNode>]) {
-        let mut node = self.zero[new].write();
         let (mut search, mut insertion) = self.pool.pop();
         insertion.ef = self.ef_construction;
 
@@ -478,7 +477,14 @@ impl<P: Point> Construction<'_, P> {
             found.iter().map(|c| c.pid).collect::<HashSet<_>>().len()
         );
 
-        for (i, candidate) in found.iter().enumerate() {
+        // Other threads can only reach the new node once its neighbors link to it, so set its own
+        // neighbors first. No lock is held after this: the heuristic below can read any node,
+        // including the new one and nodes that other threads are inserting.
+        self.zero[new]
+            .write()
+            .rewrite(found.iter().map(|candidate| candidate.pid));
+
+        for candidate in found {
             // `candidate` here is the new node's neighbor
             let &Candidate { distance, pid } = candidate;
             if let Some(heuristic) = self.heuristic {
@@ -486,7 +492,7 @@ impl<P: Point> Construction<'_, P> {
                     new,
                     self.zero.nearest_iter(pid),
                     self.zero,
-                    &self.points[pid],
+                    pid,
                     self.points,
                     heuristic,
                 );
@@ -513,7 +519,6 @@ impl<P: Point> Construction<'_, P> {
 
                 self.zero[pid].write().insert(idx, new);
             }
-            node.set(i, pid);
         }
 
         #[cfg(feature = "indicatif")]
@@ -618,11 +623,14 @@ impl Search {
         new: PointId,
         current: impl Iterator<Item = PointId>,
         layer: L,
-        point: &P,
+        pid: PointId,
         points: &[P],
         params: Heuristic,
     ) -> &[Candidate] {
+        let point = &points[pid];
         self.reset();
+        // The extended candidates include the node itself, which should not become its own neighbor
+        self.visited.insert(pid);
         self.push(new, point, points);
         for pid in current {
             self.push(pid, point, points);

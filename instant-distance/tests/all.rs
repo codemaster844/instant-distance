@@ -4,7 +4,7 @@ use ordered_float::OrderedFloat;
 use rand::rngs::{StdRng, ThreadRng};
 use rand::{RngExt, SeedableRng};
 
-use instant_distance::{Builder, Point as _, Search};
+use instant_distance::{Builder, Heuristic, Point as _, Search};
 
 #[test]
 #[allow(clippy::float_cmp, clippy::approx_constant)]
@@ -50,6 +50,16 @@ fn random_simple() {
     let (seed, recall) = randomized(Builder::default().select_heuristic(None));
     println!("simple (seed = {seed}) recall = {recall}");
     assert!(recall > 90, "expected at least 90, got {recall}");
+}
+
+#[test]
+fn random_extend_candidates() {
+    let (seed, recall) = randomized(Builder::default().select_heuristic(Some(Heuristic {
+        extend_candidates: true,
+        ..Heuristic::default()
+    })));
+    println!("extend candidates (seed = {seed}) recall = {recall}");
+    assert!(recall > 97, "expected at least 98, got {recall}");
 }
 
 fn randomized(builder: Builder) -> (u64, usize) {
